@@ -165,7 +165,6 @@
         localStorage.setItem(ESC_STORE, JSON.stringify(esc));
         renderEsc();
       },
-      onSave: function(){ /* الرد ظاهر على الشاشة، مفيش ملف نحفظ فيه */ }
     };
     var llm = MOCK ? new MockLLM(MOCK) : new T.LLM({
       baseUrl: "https://api.groq.com/openai/v1",
@@ -184,19 +183,17 @@
   MockLLM.prototype.chat = function(messages){
     var tools = messages.filter(function(m){ return m.role === "tool"; });
     var q = (messages.filter(function(m){ return m.role === "user"; }).pop() || {}).content || "";
-    if (!tools.length) return Promise.resolve({ content:"", tool_calls:[{ id:"m1", name:"use_skill", arguments:{ skill_name:"رد على عميل" } }] });
+    if (!tools.length) return Promise.resolve({ content:"", tool_calls:[{ id:"m1", name:"store_info", arguments:{ topic:q } }] });
     var last = tools[tools.length - 1];
-    if (last.name === "use_skill") return Promise.resolve({ content:"", tool_calls:[{ id:"m2", name:"store_info", arguments:{ topic:q } }] });
     if (last.name === "store_info") {
       var found = false;
       try { found = JSON.parse(last.content).found; } catch(e){}
       if (!found) {
         if (this.mode === "2") return Promise.resolve({ content:"الشحن 50 جنيه لكل المحافظات.", tool_calls:[] });
-        return Promise.resolve({ content:"", tool_calls:[{ id:"m3", name:"escalate", arguments:{ question:q, reason:"معلومة مش متسجلة" } }] });
+        return Promise.resolve({ content:"", tool_calls:[{ id:"m2", name:"escalate", arguments:{ question:q, reason:"معلومة مش متسجلة" } }] });
       }
-      return Promise.resolve({ content:"", tool_calls:[{ id:"m4", name:"save_reply", arguments:{ customer_message:q, reply:"تمام" } }] });
+      return Promise.resolve({ content:"أيوه متاح. ولو خدتي ٣ قطع أو أكتر الشحن يبقى مجاني. الطلب على 01201569045.", tool_calls:[] });
     }
-    if (last.name === "escalate") return Promise.resolve({ content:"", tool_calls:[{ id:"m5", name:"save_reply", arguments:{ customer_message:q, reply:"هنشوفلك" } }] });
     return Promise.resolve({ content:"أهلاً بيكي 🤍 هنشوفلك الموضوع ده بالظبط وهنرد عليكي في أقرب وقت. لو حابة تستغلي الشحن المجاني على ٣ قطع قوليلي. الطلب على 01201569045 واتساب.", tool_calls:[] });
   };
 
@@ -214,7 +211,9 @@
     var b = el("div", "bubble" + (opts.cls ? " " + opts.cls : ""), text);
     if (opts.steps && opts.steps.length) {
       var foot = el("div", "foot");
-      foot.appendChild(el("span", "steps", opts.steps.join(" → ")));
+      var label = opts.steps.join(" → ");
+      if (opts.apiCalls) label += " · " + opts.apiCalls + " طلبات";
+      foot.appendChild(el("span", "steps", label));
       if (opts.blocked) foot.appendChild(el("span", "tag", "الحماية أوقفت الرد وحوّلته لك"));
       var copy = el("button", "copy", "انسخ الرد");
       copy.onclick = function(){
@@ -315,7 +314,7 @@
       thinking.remove();
       var steps = (out.steps || []).map(function(s){ return s.tool; });
       var blocked = !!(out.guard && out.guard.blocked);
-      addMsg("agent", out.answer, { steps: steps, blocked: blocked });
+      addMsg("agent", out.answer, { steps: steps, blocked: blocked, apiCalls: out.api_calls });
       hist.push({ role: "user", content: text });
       hist.push({ role: "assistant", content: out.answer });
       if (hist.length > 40) hist = hist.slice(-40);
